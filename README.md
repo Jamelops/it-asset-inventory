@@ -17,8 +17,9 @@ and a kanban board, and role-based access backed by Supabase Row Level Security.
 - **Password reset by staff**: the `admin-change-password` edge function lets an
   admin or manager set a new password for another user, using the service role
   key on the server side only (see Known limitations).
-- **Audit log schema**: an `audit_logs` table readable by admins and managers.
-  Nothing writes to it end to end yet (see Known limitations).
+- **Audit log**: an `audit_logs` table readable by admins and managers. The
+  `admin-change-password` edge function writes a row for each password change
+  and each blocked attempt; the client does not write to it.
 
 ## Stack
 
@@ -72,8 +73,9 @@ Fixes made in this repository:
   reset passwords of non-admin users.
 
 These SQL changes were syntax-checked with the PostgreSQL parser (libpg_query),
-but they have not been run against a real database. The edge function changes
-were type-checked with `deno check` but not deployed or run.
+but they have not been run against a real database. The edge function was
+type-checked with `deno check` and its handler was run locally with a stubbed
+`fetch`, but it has not been deployed or called against a real Supabase project.
 
 No keys or project identifiers are committed; configuration comes from `.env`.
 
@@ -84,13 +86,16 @@ These issues are known and not fixed yet:
 - License keys: the creator of a license can still read its key, not only managers
   and admins.
 - Ticket interactions: inserts do not check that `user_id` matches `auth.uid()`.
-- Audit log: there is no insert policy for the client, and the frontend logger in
-  `src/lib/audit.ts` is not used anywhere and calls an endpoint that does not exist.
-  The edge function's audit inserts call `.catch()` on a Supabase query builder,
-  which has no such method, so they throw before sending. As a result, nothing is
-  written to `audit_logs` today.
-- Because of the same `.catch()` error, a successful password reset through the
-  edge function changes the password but then returns an error response.
+- Audit log: the `audit_logs` table has RLS enabled, with a read policy for admins
+  and managers and no insert, update or delete policy. Only the
+  `admin-change-password` edge function writes to it, with the service role key,
+  for password changes and blocked attempts. There is no client-side audit
+  logging. None of this has been tested against a running database.
+- Password reset edge function: it imports `supabase-js@2.38.4` from esm.sh, which
+  currently resolves `@supabase/gotrue-js@2.120.0`. With that combination,
+  `auth.getUser()` called without a token returns "Auth session missing" before
+  sending any request, so the function answers 401 to every caller. Passing the
+  caller's JWT to `getUser()`, or pinning compatible versions, would fix it.
 - `has_role`, `get_user_role` and `is_user_approved` can be executed by any role.
 - Pending (not yet approved) users can still insert their own records, because
   approval is not enforced in RLS.
