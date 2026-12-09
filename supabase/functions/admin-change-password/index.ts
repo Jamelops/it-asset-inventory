@@ -92,6 +92,7 @@ Deno.serve(async (req) => {
   const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey);
 
   let isAdminOrManager: boolean | null = null;
+  let isCallerAdmin = false;
   const [adminResult, managerResult] = await Promise.all([
     supabaseAdmin.rpc("has_role", { _user_id: caller.id, _role: "admin" }),
     supabaseAdmin.rpc("has_role", { _user_id: caller.id, _role: "manager" }),
@@ -99,6 +100,7 @@ Deno.serve(async (req) => {
 
   if (adminResult.data === true || managerResult.data === true) {
     isAdminOrManager = true;
+    isCallerAdmin = adminResult.data === true;
   } else if (adminResult.data === false && managerResult.data === false) {
     isAdminOrManager = false;
   } else if (adminResult.error || managerResult.error) {
@@ -119,8 +121,10 @@ Deno.serve(async (req) => {
       }
 
       isAdminOrManager = roleRow?.role === "admin" || roleRow?.role === "manager";
+      isCallerAdmin = roleRow?.role === "admin";
     } else {
       isAdminOrManager = roleData === "admin" || roleData === "manager";
+      isCallerAdmin = roleData === "admin";
     }
   }
 
@@ -147,6 +151,48 @@ Deno.serve(async (req) => {
       .catch(() => {});
 
     return jsonResponse(403, { error: "Only admins or managers can change passwords" });
+  }
+
+  // A manager cannot change an admin's password; only an admin can.
+  if (!isCallerAdmin) {
+    const { data: targetIsAdmin, error: targetRoleError } = await supabaseAdmin.rpc("has_role", {
+      _user_id: targetUserId,
+      _role: "admin",
+    });
+
+    if (targetRoleError) {
+      console.error("[admin-change-password] Target role lookup failed:", targetRoleError);
+      return jsonResponse(500, { error: "Failed to validate target user role" });
+    }
+
+    if (targetIsAdmin === true) {
+      // Query builders are thenables without .catch(): check the returned error instead.
+      const { error: auditError } = await supabaseAdmin
+        .from("audit_logs")
+        .insert([
+          {
+            action: "UNAUTHORIZED_ACCESS_ATTEMPT",
+            resource_type: "user",
+            resource_id: targetUserId,
+            user_id: caller.id,
+            success: false,
+            error_message: "Manager attempted to change an admin's password",
+            metadata: {
+              actor_id: caller.id,
+              target_id: targetUserId,
+              user_agent: req.headers.get("user-agent"),
+              timestamp: new Date().toISOString(),
+            },
+            ip_address: getClientIp(req),
+          },
+        ]);
+
+      if (auditError) {
+        console.error("[admin-change-password] Audit log insert failed:", auditError);
+      }
+
+      return jsonResponse(403, { error: "Only admins can change an admin's password" });
+    }
   }
 
   const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
