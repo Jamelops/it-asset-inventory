@@ -94,6 +94,14 @@ These issues are known and not fixed yet:
 - `has_role`, `get_user_role` and `is_user_approved` can be executed by any role.
 - Pending (not yet approved) users can still insert their own records, because
   approval is not enforced in RLS.
+- Dependencies: `npm audit` reports 14 vulnerabilities (4 high, 10 moderate), 11
+  of them in production dependencies (`exceljs` and its archive libraries,
+  `react-router`/`react-router-dom`, `zod`). `npm audit fix` without `--force`
+  changes nothing; the suggested fixes need major version changes (`eslint` 10,
+  `react-router-dom` 7, `zod` 4) or moving `exceljs` from 4.4.0 to 1.7.0, and
+  they were not forced. Note: the `react-router` advisory concerns SSR
+  hydration, and this app is a client-side SPA; that has not been verified
+  further.
 
 ## Status
 
