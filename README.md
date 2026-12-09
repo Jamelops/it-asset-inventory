@@ -106,7 +106,7 @@ These issues are known and not fixed yet:
 ## Status
 
 - Personal project, written with AI assistance.
-- Built to manage IT assets for a transport association. It was never deployed to
+- Built to manage IT assets for an organization's IT team. It was never deployed to
   production.
 - No automated tests (Vitest is listed as a dev dependency, but there are no test files).
 - The user interface is in Brazilian Portuguese.
