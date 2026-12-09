@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: authHeader } },
   });
 
-  const { data: userData, error: userError } = await supabaseUser.auth.getUser();
+  const { data: userData, error: userError } = await supabaseUser.auth.getUser(authHeader.replace("Bearer ", ""));
   const caller = userData?.user;
 
   if (userError || !caller) {

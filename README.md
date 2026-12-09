@@ -16,7 +16,7 @@ and a kanban board, and role-based access backed by Supabase Row Level Security.
   `manager`, `admin`), and an admin screen for approving users and assigning roles.
 - **Password reset by staff**: the `admin-change-password` edge function lets an
   admin or manager set a new password for another user, using the service role
-  key on the server side only (see Known limitations).
+  key on the server side only.
 - **Audit log**: an `audit_logs` table readable by admins and managers. The
   `admin-change-password` edge function writes a row for each password change
   and each blocked attempt; the client does not write to it.
@@ -91,11 +91,6 @@ These issues are known and not fixed yet:
   `admin-change-password` edge function writes to it, with the service role key,
   for password changes and blocked attempts. There is no client-side audit
   logging. None of this has been tested against a running database.
-- Password reset edge function: it imports `supabase-js@2.38.4` from esm.sh, which
-  currently resolves `@supabase/gotrue-js@2.120.0`. With that combination,
-  `auth.getUser()` called without a token returns "Auth session missing" before
-  sending any request, so the function answers 401 to every caller. Passing the
-  caller's JWT to `getUser()`, or pinning compatible versions, would fix it.
 - `has_role`, `get_user_role` and `is_user_approved` can be executed by any role.
 - Pending (not yet approved) users can still insert their own records, because
   approval is not enforced in RLS.
