@@ -129,7 +129,7 @@ Deno.serve(async (req) => {
   }
 
   if (!isAdminOrManager) {
-    await supabaseAdmin
+    const { error: auditError } = await supabaseAdmin
       .from("audit_logs")
       .insert([
         {
@@ -147,8 +147,11 @@ Deno.serve(async (req) => {
           },
           ip_address: getClientIp(req),
         },
-      ])
-      .catch(() => {});
+      ]);
+
+    if (auditError) {
+      console.error("[admin-change-password] Audit log insert failed:", auditError);
+    }
 
     return jsonResponse(403, { error: "Only admins or managers can change passwords" });
   }
@@ -200,7 +203,7 @@ Deno.serve(async (req) => {
   });
 
   if (updateError) {
-    await supabaseAdmin
+    const { error: auditError } = await supabaseAdmin
       .from("audit_logs")
       .insert([
         {
@@ -219,13 +222,16 @@ Deno.serve(async (req) => {
           },
           ip_address: getClientIp(req),
         },
-      ])
-      .catch(() => {});
+      ]);
+
+    if (auditError) {
+      console.error("[admin-change-password] Audit log insert failed:", auditError);
+    }
 
     return jsonResponse(400, { error: updateError.message });
   }
 
-  await supabaseAdmin
+  const { error: auditError } = await supabaseAdmin
     .from("audit_logs")
     .insert([
       {
@@ -244,8 +250,11 @@ Deno.serve(async (req) => {
         },
         ip_address: getClientIp(req),
       },
-    ])
-    .catch(() => {});
+    ]);
+
+  if (auditError) {
+    console.error("[admin-change-password] Audit log insert failed:", auditError);
+  }
 
   return jsonResponse(200, {
     success: true,
