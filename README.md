@@ -2,7 +2,7 @@
 
 A web app for managing an organization's IT assets: an inventory of equipment and
 software licenses, maintenance scheduling, a support-ticket module with SLA tracking
-and a kanban board, an audit log, and role-based access.
+and a kanban board, and role-based access backed by Supabase Row Level Security.
 
 ## Features
 
@@ -13,10 +13,12 @@ and a kanban board, an audit log, and role-based access.
 - **Tickets**: support tickets per supplier, with SLA deadlines, an SLA indicator,
   an interaction timeline, a kanban view and a tickets dashboard.
 - **Users and roles**: sign-up with admin approval, three roles (`viewer`,
-  `manager`, `admin`), admin screen for approving users and assigning roles.
-- **Audit log**: an `audit_logs` table readable by admins and managers.
-- **Edge function**: `admin-change-password` lets an admin or manager set a new
-  password for another user, using the service role key on the server side only.
+  `manager`, `admin`), and an admin screen for approving users and assigning roles.
+- **Password reset by staff**: the `admin-change-password` edge function lets an
+  admin or manager set a new password for another user, using the service role
+  key on the server side only (see Known limitations).
+- **Audit log schema**: an `audit_logs` table readable by admins and managers.
+  Nothing writes to it end to end yet (see Known limitations).
 
 ## Stack
 
@@ -36,9 +38,11 @@ and a kanban board, an audit log, and role-based access.
 5. Install and start:
 
    ```bash
-   npm install
+   npm ci
    npm run dev
    ```
+
+`npm run lint` and `npm run build` both pass on a clean `npm ci`.
 
 New sign-ups get the `viewer` role and a `pending` status. To bootstrap the first
 admin, insert an `admin` row for your user in `public.user_roles` and set your
@@ -50,14 +54,46 @@ profile's `status` to `approved` from the SQL editor.
   helper against the `user_roles` table.
 - Assets, licenses, maintenance tasks, tickets, categories and suppliers: users see
   and edit rows they created (or are assigned to); managers and admins see and edit
-  everything; deletes of other users' rows are admin-only.
-- Profiles: each user reads and updates their own profile; admins read and update all.
-  Roles in `user_roles` are managed by admins only.
-- Audit logs: readable by admins and managers. There is no insert policy for
-  regular users; the edge function writes entries with the service role.
-- `public.confirm_user_email()` is `SECURITY DEFINER`. It now refuses to run unless
-  the caller has the `admin` role, and `EXECUTE` is revoked from `PUBLIC` and `anon`.
-- No keys or project identifiers are committed; configuration comes from `.env`.
+  everything; deleting other users' rows is admin-only.
+- Profiles: each user reads and updates their own profile; admins read and update
+  all of them. Roles in `user_roles` are managed by admins only.
+
+Fixes made in this repository:
+
+- `public.confirm_user_email()` runs as `SECURITY DEFINER` and used to accept any
+  signed-in caller. It now refuses to run unless the caller has the `admin` role,
+  and `EXECUTE` is revoked from `PUBLIC` and `anon`.
+- Self-approval: users could change the `status` column of their own profile. A
+  `BEFORE UPDATE` trigger on `public.profiles` now rejects status changes from
+  regular sessions unless the caller is an admin. Server-side roles without a user
+  session (service role, SQL editor) are still allowed.
+- Password resets: a manager could reset an admin's password through the edge
+  function. Now only an admin can reset an admin's password; managers can still
+  reset passwords of non-admin users.
+
+These SQL changes were syntax-checked with the PostgreSQL parser (libpg_query),
+but they have not been run against a real database. The edge function changes
+were type-checked with `deno check` but not deployed or run.
+
+No keys or project identifiers are committed; configuration comes from `.env`.
+
+## Known limitations
+
+These issues are known and not fixed yet:
+
+- License keys: the creator of a license can still read its key, not only managers
+  and admins.
+- Ticket interactions: inserts do not check that `user_id` matches `auth.uid()`.
+- Audit log: there is no insert policy for the client, and the frontend logger in
+  `src/lib/audit.ts` is not used anywhere and calls an endpoint that does not exist.
+  The edge function's audit inserts call `.catch()` on a Supabase query builder,
+  which has no such method, so they throw before sending. As a result, nothing is
+  written to `audit_logs` today.
+- Because of the same `.catch()` error, a successful password reset through the
+  edge function changes the password but then returns an error response.
+- `has_role`, `get_user_role` and `is_user_approved` can be executed by any role.
+- Pending (not yet approved) users can still insert their own records, because
+  approval is not enforced in RLS.
 
 ## Status
 
@@ -66,10 +102,6 @@ profile's `status` to `approved` from the SQL editor.
   production.
 - No automated tests (Vitest is listed as a dev dependency, but there are no test files).
 - The user interface is in Brazilian Portuguese.
-- Known issues: a fresh `npm install` resolves `eslint-plugin-react-hooks` 7.1.x,
-  whose newer rules make `npm run lint` fail; and `vite.config.ts` uses the terser
-  minifier, which is not listed in `package.json`, so `npm run build` needs
-  `npm install -D terser` first.
 
 ## License
 
